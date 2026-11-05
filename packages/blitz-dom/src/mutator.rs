@@ -573,7 +573,15 @@ impl DocumentMutator<'_> {
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         self.process_removed_subtree(node_id);
 
-        let node = self.doc.drop_node_ignoring_parent_with(node_id, on_drop);
+        // A form control added earlier in this batch is still queued for `flush` to reset its
+        // form owner; dropping it must unqueue it, or `flush` indexes a freed node id.
+        let form_nodes = &mut self.form_nodes;
+        let node = self
+            .doc
+            .drop_node_ignoring_parent_with(node_id, &mut |dropped| {
+                form_nodes.remove(&dropped);
+                on_drop(dropped);
+            });
         self.mutations_occurred |= node_is_in_document;
 
         // Update child_idx values
@@ -621,7 +629,12 @@ impl DocumentMutator<'_> {
         self.mutations_occurred |= parent_is_in_doc && !children.is_empty();
         for child_id in children {
             self.process_removed_subtree(child_id);
-            let _ = self.doc.drop_node_ignoring_parent(child_id);
+            let form_nodes = &mut self.form_nodes;
+            let _ = self
+                .doc
+                .drop_node_ignoring_parent_with(child_id, &mut |dropped| {
+                    form_nodes.remove(&dropped);
+                });
         }
         self.maybe_record_node(node_id);
     }
