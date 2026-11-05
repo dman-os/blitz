@@ -12,6 +12,7 @@ use crate::{CdpCommand, DocumentProvider, JsonValue, MessageWriter, TargetId};
 mod css;
 mod dom;
 mod mutations;
+mod network;
 mod overlay;
 mod page;
 
@@ -61,7 +62,6 @@ pub(crate) fn blitz_node_id(cdp_id: u64) -> Option<NodeId> {
 /// these domains are irrelevant to the Elements panel but the frontend
 /// enables/configures them at startup
 const STUB_DOMAIN_PREFIXES: &[&str] = &[
-    "Network.",
     "Log.",
     "Emulation.",
     "Audits.",
@@ -152,6 +152,8 @@ pub(crate) struct Session {
     /// children replaces the frontend's node objects, breaking tree state
     /// such as revealing a picked node, so they are only sent once.
     children_sent: HashSet<NodeId>,
+    /// The `Network` domain state, while it is enabled
+    network: Option<network::NetworkState>,
 }
 
 impl Session {
@@ -163,6 +165,7 @@ impl Session {
             highlighting: false,
             last_picker_node: None,
             children_sent: HashSet::new(),
+            network: None,
         }
     }
 
@@ -217,6 +220,10 @@ impl Session {
         command: &CdpCommand,
     ) -> Result<JsonValue, CdpError> {
         let method = command.method.as_str();
+
+        if method.starts_with("Network.") {
+            return network::dispatch(self, command);
+        }
 
         // Generic stubs: domain enable/disable commands and commands from
         // domains irrelevant to the Elements panel
