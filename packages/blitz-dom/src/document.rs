@@ -1328,6 +1328,8 @@ impl BaseDocument {
     /// it so that stale NodeIds are never dereferenced after the slot is freed.
     pub(crate) fn remove_node_from_tree(&mut self, node_id: NodeId) -> Option<Node> {
         self.clear_interaction_state_for_removed_node(node_id);
+        // A dropped control has no form owner; its id may be reused by an unrelated node.
+        self.controls_to_form.remove(&node_id);
         self.nodes.remove(node_id)
     }
 
